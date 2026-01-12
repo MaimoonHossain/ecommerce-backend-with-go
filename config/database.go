@@ -1,6 +1,7 @@
 package config
 
 import (
+	"ecommerce-backend/models"
 	"fmt"
 	"log"
 	"os"
@@ -39,6 +40,19 @@ func ConnectDatabase() {
 	}
 
 	log.Println("✅ Database connection established successfully")
+
+	err = DB.AutoMigrate(
+		&models.User{},
+		&models.Product{},
+		&models.Order{},
+		&models.OrderItem{},
+	)
+
+	if err != nil {
+		log.Fatal("Failed to migrate database:", err)
+	}
+
+	log.Println("✅✅ Database migration completed successfully")
 }
 
 func GetDB() *gorm.DB {
