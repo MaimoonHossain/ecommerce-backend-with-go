@@ -19,6 +19,17 @@ type ProductInput struct {
 	SKU         string  `json:"sku" binding:"required"`
 }
 
+type UpdateProductInput struct {
+	Name        *string  `json:"name"`
+	Description *string  `json:"description"`
+	Price       *float64 `json:"price" binding:"omitempty,gt=0"`
+	Stock       *int     `json:"stock" binding:"omitempty,gte=0"`
+	Category    *string  `json:"category"`
+	ImageURL    *string  `json:"image_url"`
+	SKU         *string  `json:"sku"`
+}
+
+
 func GetProducts(c *gin.Context) {
 	var products []models.Product
 
@@ -100,7 +111,7 @@ func CreateProduct(c *gin.Context) {
 		SKU:         input.SKU,
 	}
 
-	if err := config.DB.create(&product).Error; err != nil {
+	if err := config.DB.Create(&product).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to create product",
 		})
@@ -115,7 +126,7 @@ func CreateProduct(c *gin.Context) {
 
 func UpdateProduct(c *gin.Context) {
 	id := c.Param("id")
-	var input ProductInput
+	var input UpdateProductInput
 
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
@@ -132,7 +143,7 @@ func UpdateProduct(c *gin.Context) {
 		return
 	}
 
-	if input.SKU != product.SKU {
+	if input.SKU != nil && *input.SKU != product.SKU {
 		var existingProduct models.Product
 		if err := config.DB.Where("sku = ? AND id != ?", input.SKU, id).First(&existingProduct).Error; err == nil {
 			c.JSON(http.StatusConflict, gin.H{
@@ -143,13 +154,27 @@ func UpdateProduct(c *gin.Context) {
 	}
 
 		// Update fields
-	product.Name = input.Name
-	product.Description = input.Description
-	product.Price = input.Price
-	product.Stock = input.Stock
-	product.Category = input.Category
-	product.ImageURL = input.ImageURL
-	product.SKU = input.SKU
+	if input.Name != nil {
+		product.Name = *input.Name
+	}
+	if input.Description != nil {
+		product.Description = *input.Description
+	}
+	if input.Price != nil {
+		product.Price = *input.Price
+	}
+	if input.Stock != nil {
+		product.Stock = *input.Stock
+	}
+	if input.Category != nil {
+		product.Category = *input.Category
+	}
+	if input.ImageURL != nil {
+		product.ImageURL = *input.ImageURL
+	}
+	if input.SKU != nil {
+		product.SKU = *input.SKU
+	}
 
 	if err := config.DB.Save(&product).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{

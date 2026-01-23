@@ -1,4 +1,4 @@
-package main
+package controllers
 
 import (
 	"ecommerce-backend/config"
@@ -117,6 +117,17 @@ func Login(c *gin.Context) {
 		return
 	}
 
+	c.SetCookie(
+		"token",
+		token,
+		3600,
+		"/",
+		"",
+		false,
+		true,
+	)
+
+
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Login successful",
 		"user": gin.H{
@@ -129,6 +140,28 @@ func Login(c *gin.Context) {
 		"token": token,
 	})
 }
+
+func Logout(c *gin.Context) {
+
+	// Clear the token cookie by setting it with:
+	// - same name
+	// - empty value
+	// - expired maxAge
+	c.SetCookie(
+		"token",   // same cookie name
+		"",        // empty value
+		-1,        // maxAge < 0 means "delete cookie"
+		"/",       // same path
+		"",        // same domain
+		false,     // secure (true in HTTPS)
+		true,      // httpOnly
+	)
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Logout successful",
+	})
+}
+
 
 func GetProfile(c *gin.Context) {
 	user, _ := c.Get("user")
