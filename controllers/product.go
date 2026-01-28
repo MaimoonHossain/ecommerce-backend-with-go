@@ -3,70 +3,90 @@ package controllers
 import (
 	"ecommerce-backend/config"
 	"ecommerce-backend/models"
+	"encoding/json"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
+// ProductInput defines the structure for creating/updating products
 type ProductInput struct {
 	Name        string  `json:"name" binding:"required"`
 	Description string  `json:"description"`
-	Price       float64 `json:"price" binding:"required,gt=0"`
-	Stock       int     `json:"stock" binding:"required,gte=0"`
+	Price       float64 `json:"price" binding:"required,gt=0"` // Must be greater than 0
+	Stock       int     `json:"stock" binding:"required,gte=0"` // Must be >= 0
 	Category    string  `json:"category"`
 	ImageURL    string  `json:"image_url"`
 	SKU         string  `json:"sku" binding:"required"`
 }
 
 type UpdateProductInput struct {
-	Name        *string  `json:"name"`
-	Description *string  `json:"description"`
-	Price       *float64 `json:"price" binding:"omitempty,gt=0"`
-	Stock       *int     `json:"stock" binding:"omitempty,gte=0"`
-	Category    *string  `json:"category"`
-	ImageURL    *string  `json:"image_url"`
-	SKU         *string  `json:"sku"`
+	Name             *string         `json:"name"`
+	Description      *string         `json:"description"`
+	Price            *float64        `json:"price"`
+	Stock            *int            `json:"stock"`
+	Category         *string         `json:"category"`
+	ImageURL         *string         `json:"image_url"`
+	SKU              *string         `json:"sku"`
+	ShortDescription *string         `json:"short_description"`
+	Images           *json.RawMessage `json:"images"`
+	Specifications   *json.RawMessage `json:"specifications"`
+	IsActive         *bool           `json:"is_active"`
+	IsFeatured       *bool           `json:"is_featured"`
+	IsOnSale         *bool           `json:"is_on_sale"`
+	RequiresShipping *bool           `json:"requires_shipping"`
 }
 
 
+// GetProducts returns all products with optional filtering
+// GET /api/products?category=electronics&search=phone
 func GetProducts(c *gin.Context) {
 	var products []models.Product
 
+	// Start building the query
 	query := config.DB.Model(&models.Product{})
 
+	// Filter by category if provided
 	if category := c.Query("category"); category != "" {
 		query = query.Where("category = ?", category)
 	}
 
+	// Search by name or description
 	if search := c.Query("search"); search != "" {
 		query = query.Where("name ILIKE ? OR description ILIKE ?", "%"+search+"%", "%"+search+"%")
 	}
 
+	// Pagination
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
-	offset := (page -1) * limit
+	offset := (page - 1) * limit
 
+	// Get total count for pagination
 	var total int64
 	query.Count(&total)
 
+	// Execute query with pagination
 	if err := query.Offset(offset).Limit(limit).Find(&products).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to fetch products",
 		})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"products": products,
 		"pagination": gin.H{
-			"page": page,
-			"limit": limit,
-			"total": total,
+			"page":       page,
+			"limit":      limit,
+			"total":      total,
 			"total_pages": (total + int64(limit) - 1) / int64(limit),
 		},
 	})
 }
 
+// GetProduct returns a single product by ID
+// GET /api/products/:id
 func GetProduct(c *gin.Context) {
 	id := c.Param("id")
 
@@ -83,9 +103,12 @@ func GetProduct(c *gin.Context) {
 	})
 }
 
+// CreateProduct adds a new product (Admin only)
+// POST /api/products
 func CreateProduct(c *gin.Context) {
 	var input ProductInput
 
+	// Validate input
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": err.Error(),
@@ -93,6 +116,7 @@ func CreateProduct(c *gin.Context) {
 		return
 	}
 
+	// Check if SKU already exists
 	var existingProduct models.Product
 	if err := config.DB.Where("sku = ?", input.SKU).First(&existingProduct).Error; err == nil {
 		c.JSON(http.StatusConflict, gin.H{
@@ -101,6 +125,7 @@ func CreateProduct(c *gin.Context) {
 		return
 	}
 
+	// Create product
 	product := models.Product{
 		Name:        input.Name,
 		Description: input.Description,
@@ -115,7 +140,7 @@ func CreateProduct(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to create product",
 		})
-		return	
+		return
 	}
 
 	c.JSON(http.StatusCreated, gin.H{
@@ -124,10 +149,13 @@ func CreateProduct(c *gin.Context) {
 	})
 }
 
+// UpdateProduct modifies an existing product (Admin only)
+// PUT /api/products/:id
 func UpdateProduct(c *gin.Context) {
 	id := c.Param("id")
 	var input UpdateProductInput
 
+	// Validate input
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": err.Error(),
@@ -135,6 +163,7 @@ func UpdateProduct(c *gin.Context) {
 		return
 	}
 
+	// Find product
 	var product models.Product
 	if err := config.DB.First(&product, id).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{
@@ -143,6 +172,7 @@ func UpdateProduct(c *gin.Context) {
 		return
 	}
 
+	// Check if new SKU conflicts with another product
 	if input.SKU != nil && *input.SKU != product.SKU {
 		var existingProduct models.Product
 		if err := config.DB.Where("sku = ? AND id != ?", input.SKU, id).First(&existingProduct).Error; err == nil {
@@ -153,7 +183,17 @@ func UpdateProduct(c *gin.Context) {
 		}
 	}
 
-		// Update fields
+	// Update fields
+	// product.Name = input.Name
+	// product.Description = input.Description
+	// product.Price = input.Price
+	// product.Stock = input.Stock
+	// product.Category = input.Category
+	// product.ImageURL = input.ImageURL
+	// product.SKU = input.SKU
+
+	// Update only fields provided
+	// Update only provided fields
 	if input.Name != nil {
 		product.Name = *input.Name
 	}
@@ -173,6 +213,7 @@ func UpdateProduct(c *gin.Context) {
 		product.ImageURL = *input.ImageURL
 	}
 	if input.SKU != nil {
+		// Optionally check SKU uniqueness here
 		product.SKU = *input.SKU
 	}
 
@@ -180,6 +221,7 @@ func UpdateProduct(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to update product",
 		})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -188,10 +230,12 @@ func UpdateProduct(c *gin.Context) {
 	})
 }
 
+// DeleteProduct removes a product (Admin only)
+// DELETE /api/products/:id
 func DeleteProduct(c *gin.Context) {
 	id := c.Param("id")
-	var product models.Product
 
+	var product models.Product
 	if err := config.DB.First(&product, id).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": "Product not found",
@@ -199,6 +243,7 @@ func DeleteProduct(c *gin.Context) {
 		return
 	}
 
+	// Soft delete (sets deleted_at timestamp)
 	if err := config.DB.Delete(&product).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to delete product",

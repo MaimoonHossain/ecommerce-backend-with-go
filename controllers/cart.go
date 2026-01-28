@@ -9,26 +9,27 @@ import (
 	"gorm.io/gorm"
 )
 
+// AddToCartInput defines the structure for adding items to cart
 type AddToCartInput struct {
 	ProductID uint `json:"product_id" binding:"required"`
-	VariantID uint `json:"variant_id,omitempty"`
+	VariantID uint `json:"variant_id,omitempty"` // Optional: specific variant
 	Quantity  int  `json:"quantity" binding:"required,gt=0"`
 }
 
+// UpdateCartItemInput defines the structure for updating cart items
 type UpdateCartItemInput struct {
 	Quantity int `json:"quantity" binding:"required,gt=0"`
 }
 
+// GetCart returns the current user's cart
+// GET /api/v1/cart
 func GetCart(c *gin.Context) {
-	userID, ok := c.Get("user_id")
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
+	userID, _ := c.Get("user_id")
 	currentUserID := userID.(uint)
 
 	var cart models.Cart
-
+	
+	// Find or create cart for user
 	err := config.DB.Where("user_id = ?", currentUserID).
 		Preload("Items.Product").
 		Preload("Items.Variant").
@@ -37,12 +38,18 @@ func GetCart(c *gin.Context) {
 
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
+			// Create new cart
 			cart = models.Cart{
-				UserID: currentUserID,
+				UserID:   currentUserID,
 				IsActive: true,
 			}
-		}
-		if err := config.DB.Create(&cart).Error; err != nil {
+			if err := config.DB.Create(&cart).Error; err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"error": "Failed to create cart",
+				})
+				return
+			}
+		} else {
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error": "Failed to fetch cart",
 			})
@@ -51,13 +58,14 @@ func GetCart(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-	"cart": cart,
+		"cart": cart,
 	})
 }
 
+// AddToCart adds an item to the cart
+// POST /api/v1/cart/items
 func AddToCart(c *gin.Context) {
 	var input AddToCartInput
-
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": err.Error(),
@@ -68,6 +76,7 @@ func AddToCart(c *gin.Context) {
 	userID, _ := c.Get("user_id")
 	currentUserID := userID.(uint)
 
+	// Find or create cart
 	var cart models.Cart
 	err := config.DB.Where("user_id = ?", currentUserID).First(&cart).Error
 	if err != nil {
@@ -93,7 +102,7 @@ func AddToCart(c *gin.Context) {
 	// Get product/variant details and check stock
 	var price float64
 	var availableStock int
-
+	
 	if input.VariantID > 0 {
 		// Using variant
 		var variant models.ProductVariant

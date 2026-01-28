@@ -6,6 +6,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// ============================================================================
+// PAYMENT SYSTEM
+// ============================================================================
+
+// Payment represents a payment for an order
 type Payment struct {
 	ID        uint           `gorm:"primaryKey" json:"id"`
 	CreatedAt time.Time      `json:"created_at"`
@@ -14,24 +19,25 @@ type Payment struct {
 
 	OrderID uint  `gorm:"not null;index" json:"order_id"`
 	Order   Order `gorm:"foreignKey:OrderID" json:"order,omitempty"`
-
+	
 	// Payment details
 	Amount         float64 `gorm:"not null" json:"amount"`
 	Currency       string  `gorm:"default:'USD'" json:"currency"`
 	PaymentMethod  string  `gorm:"not null" json:"payment_method"` // 'credit_card', 'paypal', 'stripe', etc.
 	Status         string  `gorm:"not null;default:'pending'" json:"status"` // 'pending', 'processing', 'completed', 'failed', 'refunded'
-
+	
 	// Payment provider details
 	Provider           string `json:"provider,omitempty"`            // 'stripe', 'paypal', 'razorpay'
 	ProviderPaymentID  string `gorm:"index" json:"provider_payment_id,omitempty"` // External payment ID
 	ProviderCustomerID string `json:"provider_customer_id,omitempty"`
-
-		// Card/payment info (last 4 digits only for security)
+	
+	// Card/payment info (last 4 digits only for security)
 	CardLast4      string `json:"card_last4,omitempty"`
 	CardBrand      string `json:"card_brand,omitempty"`      // 'visa', 'mastercard'
 	CardExpMonth   int    `json:"card_exp_month,omitempty"`
 	CardExpYear    int    `json:"card_exp_year,omitempty"`
-// Transaction metadata
+	
+	// Transaction metadata
 	IPAddress      string     `json:"ip_address,omitempty"`
 	UserAgent      string     `gorm:"type:text" json:"user_agent,omitempty"`
 	FailureReason  string     `gorm:"type:text" json:"failure_reason,omitempty"`
@@ -43,15 +49,16 @@ type Payment struct {
 	Transactions []PaymentTransaction `gorm:"foreignKey:PaymentID" json:"transactions,omitempty"`
 }
 
+// PaymentTransaction represents individual payment attempts/events
 type PaymentTransaction struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 
-	PaymentID uint `gorm:"not null;index" json:"payment_id"`
-	Payment Payment `gorm:"foreignKey:PaymentID" json:"-"`
-
-		// Transaction details
+	PaymentID uint    `gorm:"not null;index" json:"payment_id"`
+	Payment   Payment `gorm:"foreignKey:PaymentID" json:"-"`
+	
+	// Transaction details
 	Amount            float64 `gorm:"not null" json:"amount"`
 	TransactionType   string  `gorm:"not null" json:"transaction_type"` // 'charge', 'refund', 'void'
 	Status            string  `gorm:"not null" json:"status"`           // 'success', 'failed', 'pending'
@@ -61,11 +68,16 @@ type PaymentTransaction struct {
 	ResponseCode    string `json:"response_code,omitempty"`
 	ResponseMessage string `gorm:"type:text" json:"response_message,omitempty"`
 	RawResponse     string `gorm:"type:jsonb" json:"raw_response,omitempty"` // Full provider response
-
+	
 	// Audit
 	ProcessedAt *time.Time `json:"processed_at,omitempty"`
 }
 
+// ============================================================================
+// SHIPMENT & TRACKING
+// ============================================================================
+
+// Shipment represents a shipment for an order
 type Shipment struct {
 	ID        uint           `gorm:"primaryKey" json:"id"`
 	CreatedAt time.Time      `json:"created_at"`
@@ -74,34 +86,44 @@ type Shipment struct {
 
 	OrderID uint  `gorm:"not null;index" json:"order_id"`
 	Order   Order `gorm:"foreignKey:OrderID" json:"order,omitempty"`
-
-		// Shipment details
+	
+	// Shipment details
 	TrackingNumber string `gorm:"uniqueIndex" json:"tracking_number"`
 	Carrier        string `json:"carrier"` // 'UPS', 'FedEx', 'USPS', 'DHL'
 	ShippingMethod string `json:"shipping_method"` // 'standard', 'express', 'overnight'
+	
+	// Status tracking
+	Status         string     `gorm:"not null;default:'pending'" json:"status"` // 'pending', 'picked', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'failed'
+	ShippedAt      *time.Time `json:"shipped_at,omitempty"`
+	DeliveredAt    *time.Time `json:"delivered_at,omitempty"`
+	EstimatedDelivery *time.Time `json:"estimated_delivery,omitempty"`
 	
 	// Costs
 	ShippingCost   float64 `json:"shipping_cost"`
 	InsuranceCost  float64 `json:"insurance_cost,omitempty"`
 	TotalCost      float64 `json:"total_cost"`
-
+	
 	// Package details
 	Weight         float64 `json:"weight,omitempty"`         // in kg
 	Length         float64 `json:"length,omitempty"`         // in cm
 	Width          float64 `json:"width,omitempty"`
 	Height         float64 `json:"height,omitempty"`
 	PackageCount   int     `gorm:"default:1" json:"package_count"`
-
+	
 	// Shipping address (snapshot at time of shipment)
 	ShippingAddress string `gorm:"type:jsonb" json:"shipping_address"`
-
-		// Warehouse shipped from
+	
+	// Warehouse shipped from
 	WarehouseID *uint      `json:"warehouse_id,omitempty"`
 	Warehouse   *Warehouse `gorm:"foreignKey:WarehouseID" json:"warehouse,omitempty"`
 	
 	// Notes
 	Notes string `gorm:"type:text" json:"notes,omitempty"`
 }
+
+// ============================================================================
+// REVIEWS & RATINGS
+// ============================================================================
 
 // Review represents a product review by a user
 type Review struct {
@@ -147,6 +169,10 @@ type Review struct {
 	SellerRespondedAt *time.Time `json:"seller_responded_at,omitempty"`
 }
 
+// ============================================================================
+// ORDER STATUS HISTORY
+// ============================================================================
+
 // OrderStatusHistory tracks all status changes for an order
 type OrderStatusHistory struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
@@ -171,6 +197,10 @@ type OrderStatusHistory struct {
 	NotificationSent bool       `gorm:"default:false" json:"notification_sent"`
 	NotifiedAt       *time.Time `json:"notified_at,omitempty"`
 }
+
+// ============================================================================
+// NOTIFICATION SYSTEM
+// ============================================================================
 
 // Notification represents user notifications
 type Notification struct {
@@ -222,6 +252,10 @@ type Notification struct {
 	Metadata string `gorm:"type:jsonb" json:"metadata,omitempty"`
 }
 
+// ============================================================================
+// AUDIT LOG
+// ============================================================================
+
 // AuditLog tracks all important system actions for compliance
 type AuditLog struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
@@ -257,6 +291,9 @@ type AuditLog struct {
 	Metadata string `gorm:"type:jsonb" json:"metadata,omitempty"`
 }
 
+// ============================================================================
+// WISHLIST (Bonus Feature)
+// ============================================================================
 
 // Wishlist represents a user's saved items
 type Wishlist struct {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
@@ -57,9 +58,14 @@ func CreateOrder(c *gin.Context) {
 			}
 
 			orderItem := models.OrderItem{
-				ProductID: product.ID,
-				Quantity: item.Quantity,
-				Price: product.Price,
+				ProductID:       product.ID,
+				Quantity:        item.Quantity,
+				Price:           product.Price,
+				SubTotal:        product.Price * float64(item.Quantity),
+				FulfillmentStatus: "pending",
+				VariantSnapshot: datatypes.JSON([]byte("{}")),  // empty JSON object
+				ProductSnapshot: datatypes.JSON([]byte("{}")),  // empty JSON object
+				FinalPrice:      product.Price * float64(item.Quantity), // if no discount/tax
 			}
 			orderItems = append(orderItems, orderItem)
 		}
